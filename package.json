@@ -1,0 +1,11 @@
+{
+  "name": "victorseo-root",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "npm run dev --prefix victorseo-app",
+    "build": "npm run build --prefix victorseo-app",
+    "start": "npm run start --prefix victorseo-app",
+    "lint": "npm run lint --prefix victorseo-app"
+  }
+}
