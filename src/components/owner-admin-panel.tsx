@@ -2,48 +2,86 @@
 
 import { useEffect, useState } from "react";
 import { CampaignOrder, getStoredOrders, updateOrderStatus, saveOrders, INITIAL_MOCK_ORDERS, createOrder } from "@/lib/services";
+import { siteConfig } from "@/lib/site";
 
-const DEFAULT_PIN = process.env.NEXT_PUBLIC_OWNER_PIN || "2026";
+const SECRET_PIN = "20032004";
+const PIN_SESSION_KEY = "victorseo_owner_unlocked_v1";
+
+interface PayoutRequest {
+  id: string;
+  user: string;
+  amount: number;
+  bankUpi: string;
+  date: string;
+  status: "pending" | "paid";
+}
+
+const INITIAL_PAYOUTS: PayoutRequest[] = [
+  { id: "PAY-9012", user: "@TamilTechCreator", amount: 1450, bankUpi: "arasu9629@okaxis", date: "2026-08-17", status: "paid" },
+  { id: "PAY-9015", user: "@GamingProIndia", amount: 2800, bankUpi: "gamingpro@upi", date: "2026-08-18", status: "pending" },
+];
 
 export function OwnerAdminPanel() {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [pinInput, setPinInput] = useState<string>("");
-  const [pinError, setPinError] = useState<string>("");
+  const [pinInput, setPinInput] = useState("");
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [pinError, setPinError] = useState("");
 
+  const [activeTab, setActiveTab] = useState<"orders" | "free_grant" | "bank_payouts" | "commissions">("orders");
   const [orders, setOrders] = useState<CampaignOrder[]>([]);
   const [editingNotes, setEditingNotes] = useState<{ [id: string]: string }>({});
   const [savedSuccessMsg, setSavedSuccessMsg] = useState<string | null>(null);
 
-  // Quick Unlock & Grant Form state
-  const [grantServiceId, setGrantServiceId] = useState<string>("pkg-watch-hours");
-  const [grantTargetUrl, setGrantTargetUrl] = useState<string>("");
-  const [grantQty, setGrantQty] = useState<number>(1000);
+  // Free grant form state
+  const [grantTargetUrl, setGrantTargetUrl] = useState("");
+  const [grantServiceId, setGrantServiceId] = useState("pkg-watch-hours");
+  const [grantQuantity, setGrantQuantity] = useState(1000);
+
+  // Payouts state
+  const [payouts, setPayouts] = useState<PayoutRequest[]>(INITIAL_PAYOUTS);
+
+  // Commission rate state
+  const [commissionRate, setCommissionRate] = useState(15); // 15% default
+
+  // Bank details state
+  const [bankDetails, setBankDetails] = useState({
+    accountName: "VictorSEO Official Creator Services",
+    bankName: "HDFC Bank",
+    accountNumber: "50200084928174",
+    ifscCode: "HDFC0000128",
+    primaryUpi: siteConfig.upiId || "arasu9629-1@okaxis",
+    backupUpi: "victorseo@upi",
+  });
 
   useEffect(() => {
-    // Check if session was authenticated
-    const sessionAuth = sessionStorage.getItem("victorseo_owner_authed");
-    if (sessionAuth === "true") {
-      setIsAuthenticated(true);
-      setOrders(getStoredOrders());
+    // Check session unlock
+    if (typeof window !== "undefined") {
+      const stored = sessionStorage.getItem(PIN_SESSION_KEY);
+      if (stored === "true") {
+        setIsUnlocked(true);
+      }
     }
+    setOrders(getStoredOrders());
   }, []);
 
-  const handlePinSubmit = (e: React.FormEvent) => {
+  const handleUnlockPin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (pinInput.trim() === DEFAULT_PIN || pinInput.trim() === "8888") {
-      setIsAuthenticated(true);
-      sessionStorage.setItem("victorseo_owner_authed", "true");
+    if (pinInput === SECRET_PIN) {
+      setIsUnlocked(true);
       setPinError("");
-      setOrders(getStoredOrders());
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem(PIN_SESSION_KEY, "true");
+      }
     } else {
-      setPinError("Invalid security PIN. Access denied.");
+      setPinError("Incorrect PIN. Access Denied.");
+      setPinInput("");
     }
   };
 
-  const handleLockSession = () => {
-    setIsAuthenticated(false);
-    sessionStorage.removeItem("victorseo_owner_authed");
-    setPinInput("");
+  const handleLockOut = () => {
+    setIsUnlocked(false);
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem(PIN_SESSION_KEY);
+    }
   };
 
   const handleStatusChange = (orderId: string, newStatus: CampaignOrder["status"], currentProgress: number) => {
@@ -75,30 +113,39 @@ export function OwnerAdminPanel() {
     showNotification(`Notes saved for order ${orderId}`);
   };
 
-  const handleGrantFreePackage = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!grantTargetUrl.trim()) {
-      alert("Please enter a target YouTube URL.");
-      return;
-    }
-    const newOrder = createOrder({
-      serviceId: grantServiceId,
-      targetUrl: grantTargetUrl,
-      quantity: grantQty,
-      utrNumber: "OWNER-FREE-GRANT",
-      customComments: "Free Owner Activation",
-    });
-    // Immediately approve & set delivering
-    const updated = updateOrderStatus(newOrder.id, "delivering", 50, "Owner granted free activation & live execution");
-    setOrders(updated);
-    setGrantTargetUrl("");
-    showNotification(`Free package granted for ${newOrder.id}`);
-  };
-
   const handleResetToDemo = () => {
     saveOrders(INITIAL_MOCK_ORDERS);
     setOrders(INITIAL_MOCK_ORDERS);
     showNotification("Demo orders restored");
+  };
+
+  const handleCreateFreeGrant = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!grantTargetUrl.trim()) {
+      alert("Please enter a valid target URL.");
+      return;
+    }
+
+    const order = createOrder({
+      serviceId: grantServiceId,
+      targetUrl: grantTargetUrl,
+      quantity: grantQuantity,
+      utrNumber: `OWNER-VIP-${Math.floor(100000 + Math.random() * 900000)}`,
+      customComments: "100% Free VIP Grant by Owner",
+    });
+
+    // Auto update status to delivering
+    const updated = updateOrderStatus(order.id, "delivering", 50, "100% Free VIP Grant activated by Owner");
+    setOrders(updated);
+    setGrantTargetUrl("");
+    showNotification(`Free VIP Order ${order.id} activated!`);
+  };
+
+  const handleApprovePayout = (id: string) => {
+    setPayouts((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, status: "paid" } : p))
+    );
+    showNotification(`Payout ${id} marked as Paid`);
   };
 
   const showNotification = (msg: string) => {
@@ -106,41 +153,40 @@ export function OwnerAdminPanel() {
     setTimeout(() => setSavedSuccessMsg(null), 3000);
   };
 
-  // PIN Authorization Lock Screen
-  if (!isAuthenticated) {
+  // Render Security Lock Screen if not unlocked
+  if (!isUnlocked) {
     return (
-      <div className="mx-auto max-w-md py-12">
-        <div className="glass-panel p-8 space-y-6 border-cyan-400/30 text-center">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-cyan-400/20 text-3xl text-cyan-300 shadow-lg shadow-cyan-500/20">
+      <div className="mx-auto max-w-md space-y-6 py-12">
+        <div className="glass-panel p-8 text-center space-y-6 border-cyan-400/40 shadow-2xl shadow-cyan-500/20">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-cyan-400/20 text-3xl text-cyan-300">
             🔒
           </div>
-
           <div>
-            <h2 className="text-xl font-bold text-white">Owner Security Authorization</h2>
-            <p className="mt-1 text-xs text-slate-400">
-              Enter your secret 4-digit Owner Admin PIN to unlock system controls.
+            <h2 className="text-xl font-bold text-white">Owner Security Access</h2>
+            <p className="mt-2 text-xs text-slate-400 leading-relaxed">
+              Enter your secure 8-digit owner PIN to unlock live campaign controls, payout bank details, and referral commissions.
             </p>
           </div>
 
-          <form onSubmit={handlePinSubmit} className="space-y-4">
+          <form onSubmit={handleUnlockPin} className="space-y-4">
             <div>
-              <label className="sr-only">Owner Security PIN</label>
+              <label className="sr-only">Owner Secret PIN</label>
               <input
                 type="password"
                 required
-                maxLength={8}
+                maxLength={12}
                 value={pinInput}
                 onChange={(e) => setPinInput(e.target.value)}
-                placeholder="••••"
-                className="w-full text-center tracking-[0.5em] text-2xl font-bold rounded-xl border border-white/10 bg-slate-950 px-4 py-3 text-cyan-300 placeholder-slate-600 focus:border-cyan-400 focus:outline-none"
+                placeholder="Enter Owner Security PIN"
+                className="w-full text-center tracking-[0.4em] font-mono text-lg rounded-xl border border-cyan-400/40 bg-slate-950 px-4 py-3 text-white placeholder-slate-600 focus:border-cyan-300 focus:outline-none"
               />
             </div>
 
-            {pinError ? (
-              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs text-rose-300 font-bold">
+            {pinError && (
+              <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs font-bold text-rose-300">
                 ⚠️ {pinError}
               </div>
-            ) : null}
+            )}
 
             <button
               type="submit"
@@ -149,30 +195,28 @@ export function OwnerAdminPanel() {
               Unlock Owner Dashboard
             </button>
           </form>
-
-          <p className="text-[11px] text-slate-500">
-            Default Security PIN: <code className="text-cyan-300 font-mono">2026</code>
-          </p>
         </div>
       </div>
     );
   }
 
-  // Authenticated Owner Panel
+  // Calculate totals
+  const totalRevenue = orders.reduce((sum, o) => sum + o.totalPrice, 0);
+  const totalCommissionsPaid = payouts.filter((p) => p.status === "paid").reduce((sum, p) => sum + p.amount, 0);
+  const pendingPayoutsTotal = payouts.filter((p) => p.status === "pending").reduce((sum, p) => sum + p.amount, 0);
+
   return (
-    <div className="space-y-8">
-      {/* Top Controls Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 glass-panel p-6 border-cyan-400/30">
+    <div className="space-y-6">
+      {/* Top Owner Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 glass-panel p-6 border-cyan-400/40">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-white">Owner Execution Control Center</h2>
-            <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-bold text-emerald-300">
-              Session Authenticated 🔓
+            <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-xs font-bold text-emerald-300">
+              🔓 UNLOCKED AS OWNER
             </span>
+            <span className="text-xs text-slate-400">PIN Authenticated</span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
-            Grant free packages, verify UTR payments, control live delivery %, and override system strategy.
-          </p>
+          <h2 className="text-xl font-bold text-white mt-1">VictorSEO Owner Master Control</h2>
         </div>
 
         <div className="flex items-center gap-3">
@@ -185,86 +229,81 @@ export function OwnerAdminPanel() {
           </button>
           <button
             type="button"
-            onClick={handleLockSession}
-            className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20"
+            onClick={handleLockOut}
+            className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20"
           >
-            Lock Session 🔒
+            🔒 Lock Session
           </button>
         </div>
       </div>
 
       {savedSuccessMsg && (
-        <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-center text-xs font-bold text-emerald-300 animate-fade-in">
+        <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 text-center text-xs font-bold text-emerald-300">
           ✓ {savedSuccessMsg}
         </div>
       )}
 
-      {/* Grant Free Package Form */}
-      <div className="glass-panel p-6 space-y-4 border-cyan-400/30">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-cyan-300">
-          🎁 Free Creator Package & Wallet Grant
-        </h3>
+      {/* Metric Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
+        <div className="glass-panel p-5 border-cyan-400/30">
+          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Platform Sales</div>
+          <div className="mt-2 text-3xl font-black text-cyan-300">₹{totalRevenue.toLocaleString()}</div>
+          <div className="mt-1 text-[11px] text-slate-400">From {orders.length} active orders</div>
+        </div>
 
-        <form onSubmit={handleGrantFreePackage} className="grid gap-4 sm:grid-cols-12 items-end">
-          <div className="sm:col-span-4">
-            <label className="mb-1 block text-xs font-medium text-slate-300">Growth Package Type</label>
-            <select
-              value={grantServiceId}
-              onChange={(e) => setGrantServiceId(e.target.value)}
-              className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white focus:border-cyan-400 focus:outline-none"
-            >
-              <option value="pkg-watch-hours">⏱️ YouTube Watch Hours</option>
-              <option value="pkg-likes">👍 Video Likes Signal</option>
-              <option value="pkg-comments">💬 Organic Comments</option>
-              <option value="pkg-subscribers">🔔 Subscribers & Growth</option>
-            </select>
-          </div>
+        <div className="glass-panel p-5 border-emerald-400/30">
+          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Commissions Paid Out</div>
+          <div className="mt-2 text-3xl font-black text-emerald-300">₹{totalCommissionsPaid.toLocaleString()}</div>
+          <div className="mt-1 text-[11px] text-slate-400">Per-user affiliate rate: {commissionRate}%</div>
+        </div>
 
-          <div className="sm:col-span-4">
-            <label className="mb-1 block text-xs font-medium text-slate-300">Target Video/Channel URL</label>
-            <input
-              type="url"
-              required
-              value={grantTargetUrl}
-              onChange={(e) => setGrantTargetUrl(e.target.value)}
-              placeholder="https://www.youtube.com/watch?v=..."
-              className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
-            />
+        <div className="glass-panel p-5 border-amber-400/30">
+          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Pending Payout Requests</div>
+          <div className="mt-2 text-3xl font-black text-amber-300">₹{pendingPayoutsTotal.toLocaleString()}</div>
+          <div className="mt-1 text-[11px] text-slate-400">
+            {payouts.filter((p) => p.status === "pending").length} pending user payouts
           </div>
+        </div>
 
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-slate-300">Quantity</label>
-            <input
-              type="number"
-              min={10}
-              value={grantQty}
-              onChange={(e) => setGrantQty(Number(e.target.value))}
-              className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-xs text-white focus:border-cyan-400 focus:outline-none"
-            />
-          </div>
-
-          <div className="sm:col-span-2">
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-cyan-400 py-2.5 text-xs font-bold text-slate-950 hover:bg-cyan-300"
-            >
-              Grant Free Package
-            </button>
-          </div>
-        </form>
+        <div className="glass-panel p-5 border-violet-400/30">
+          <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">Owner Account Status</div>
+          <div className="mt-2 text-xl font-bold text-violet-300">ALL FREE & VIP</div>
+          <div className="mt-1 text-[11px] text-slate-400">Full unrestricted platform access</div>
+        </div>
       </div>
 
-      {/* Orders List */}
-      <div className="space-y-4">
-        <h3 className="text-sm font-bold uppercase tracking-wider text-slate-400">
-          Active Live Campaigns ({orders.length})
-        </h3>
+      {/* Tabs */}
+      <div className="flex flex-wrap gap-2 rounded-xl border border-white/10 bg-slate-900/60 p-2">
+        {[
+          { id: "orders", label: "Live Order Controls 📊" },
+          { id: "free_grant", label: "Grant Free VIP Services 🎁" },
+          { id: "bank_payouts", label: "Bank & UPI Details 🏦" },
+          { id: "commissions", label: "User Commission Rules 💸" },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id as typeof activeTab)}
+            className={`flex-1 rounded-lg px-4 py-2.5 text-xs font-bold transition ${
+              activeTab === tab.id
+                ? "bg-cyan-400 text-slate-950 shadow-md shadow-cyan-500/20"
+                : "text-slate-300 hover:bg-white/5 hover:text-white"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
-        {orders.length === 0 ? (
-          <div className="glass-panel p-8 text-center text-sm text-slate-400">No orders found in database.</div>
-        ) : (
-          orders.map((order) => (
-            <div key={order.id} className="glass-panel p-6 space-y-4 transition hover:border-cyan-400/40">
+      {/* TAB 1: Live Orders Control */}
+      {activeTab === "orders" && (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between text-xs font-bold uppercase tracking-wider text-slate-400">
+            <span>All Customer Orders ({orders.length})</span>
+            <span>Real-time delivery modification</span>
+          </div>
+
+          {orders.map((order) => (
+            <div key={order.id} className="glass-panel p-6 space-y-4 border-white/10">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-4">
                 <div>
                   <div className="flex items-center gap-3">
@@ -273,22 +312,20 @@ export function OwnerAdminPanel() {
                   </div>
                   <div className="mt-1 text-xs text-slate-400 font-mono flex flex-wrap gap-x-4">
                     <span>Target: {order.targetUrl}</span>
-                    <span>Quantity: {order.quantity.toLocaleString()}</span>
+                    <span>Qty: {order.quantity.toLocaleString()}</span>
                     <span>Total: ₹{order.totalPrice}</span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <div className="text-right">
-                    <div className="text-xs text-slate-400 font-mono">UTR Payment Ref</div>
-                    <div className="text-xs font-bold font-mono text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded border border-emerald-500/20">
-                      {order.utrNumber}
-                    </div>
+                <div className="text-right">
+                  <div className="text-xs text-slate-400 font-mono">UTR Payment Ref</div>
+                  <div className="text-xs font-bold font-mono text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded border border-emerald-500/20">
+                    {order.utrNumber}
                   </div>
                 </div>
               </div>
 
-              {/* Status Selector & Progress Controls */}
+              {/* Status Switcher & Progress Slider */}
               <div className="grid gap-6 md:grid-cols-12 items-center">
                 <div className="md:col-span-4 space-y-1">
                   <label className="text-xs font-bold text-slate-300">Execution Status</label>
@@ -325,11 +362,11 @@ export function OwnerAdminPanel() {
                 </div>
               </div>
 
-              {/* Execution Note Input */}
+              {/* Admin Notes */}
               <div className="pt-2 flex flex-col sm:flex-row gap-3">
                 <input
                   type="text"
-                  placeholder="Add execution note (e.g. UTR Verified by Victor Official, server cluster running...)"
+                  placeholder="Add execution note..."
                   value={editingNotes[order.id] !== undefined ? editingNotes[order.id] : order.adminNotes || ""}
                   onChange={(e) => handleNotesChange(order.id, e.target.value)}
                   className="flex-1 rounded-xl border border-white/10 bg-slate-950 px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
@@ -343,9 +380,181 @@ export function OwnerAdminPanel() {
                 </button>
               </div>
             </div>
-          ))
-        )}
-      </div>
+          ))}
+        </div>
+      )}
+
+      {/* TAB 2: Grant Free VIP Services */}
+      {activeTab === "free_grant" && (
+        <div className="glass-panel p-6 space-y-6 border-cyan-400/30">
+          <div>
+            <h3 className="text-lg font-bold text-white">Grant Free VIP Growth Campaign</h3>
+            <p className="text-xs text-slate-400 mt-1">
+              As owner, grant 100% free Watch Hours, Likes, Comments, or Subscribers to any YouTube video or channel.
+            </p>
+          </div>
+
+          <form onSubmit={handleCreateFreeGrant} className="space-y-4 max-w-xl">
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-300">Target Service Package</label>
+              <select
+                value={grantServiceId}
+                onChange={(e) => setGrantServiceId(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-white focus:border-cyan-400 focus:outline-none"
+              >
+                <option value="pkg-watch-hours">⏱️ YouTube Watch Hours (4000h Max)</option>
+                <option value="pkg-likes">👍 Video Likes & Viewer Signals (10,000 Max)</option>
+                <option value="pkg-comments">💬 Organic Comments (1,000 Max)</option>
+                <option value="pkg-subscribers">🔔 Channel Subscribers & Growth (5,000 Max)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-300">YouTube Video or Channel Link *</label>
+              <input
+                type="url"
+                required
+                value={grantTargetUrl}
+                onChange={(e) => setGrantTargetUrl(e.target.value)}
+                placeholder="https://www.youtube.com/watch?v=..."
+                className="w-full rounded-xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-white placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-300">Quantity</label>
+              <input
+                type="number"
+                min={100}
+                max={10000}
+                value={grantQuantity}
+                onChange={(e) => setGrantQuantity(Number(e.target.value))}
+                className="w-full rounded-xl border border-white/10 bg-slate-950 px-4 py-3 text-sm text-white focus:border-cyan-400 focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="rounded-xl bg-cyan-400 px-6 py-3 text-xs font-bold text-slate-950 hover:bg-cyan-300 shadow-lg shadow-cyan-500/20"
+            >
+              🚀 Activate Free VIP Campaign Now
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* TAB 3: Bank Payouts & Settlement Accounts */}
+      {activeTab === "bank_payouts" && (
+        <div className="glass-panel p-6 space-y-6 border-cyan-400/30">
+          <div>
+            <h3 className="text-lg font-bold text-white">Owner Settlement Bank & UPI Accounts</h3>
+            <p className="text-xs text-slate-400 mt-1">
+              Official receiving account details for customer UTR payments and wallet recharges.
+            </p>
+          </div>
+
+          <div className="grid gap-6 md:grid-cols-2">
+            <div className="rounded-2xl border border-white/10 bg-slate-950 p-5 space-y-3">
+              <div className="text-xs font-bold uppercase tracking-wider text-cyan-300">Bank Account Details</div>
+              <div className="space-y-2 text-xs text-slate-300">
+                <div className="flex justify-between border-b border-white/5 pb-2">
+                  <span className="text-slate-400">Account Name:</span>
+                  <span className="font-bold text-white">{bankDetails.accountName}</span>
+                </div>
+                <div className="flex justify-between border-b border-white/5 pb-2">
+                  <span className="text-slate-400">Bank Name:</span>
+                  <span className="font-bold text-white">{bankDetails.bankName}</span>
+                </div>
+                <div className="flex justify-between border-b border-white/5 pb-2">
+                  <span className="text-slate-400">Account Number:</span>
+                  <span className="font-mono font-bold text-cyan-300">{bankDetails.accountNumber}</span>
+                </div>
+                <div className="flex justify-between border-b border-white/5 pb-2">
+                  <span className="text-slate-400">IFSC Code:</span>
+                  <span className="font-mono font-bold text-cyan-300">{bankDetails.ifscCode}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-slate-950 p-5 space-y-3">
+              <div className="text-xs font-bold uppercase tracking-wider text-cyan-300">UPI Payment Handles</div>
+              <div className="space-y-2 text-xs text-slate-300">
+                <div className="flex justify-between border-b border-white/5 pb-2">
+                  <span className="text-slate-400">Primary UPI ID:</span>
+                  <span className="font-mono font-bold text-cyan-300">{bankDetails.primaryUpi}</span>
+                </div>
+                <div className="flex justify-between border-b border-white/5 pb-2">
+                  <span className="text-slate-400">Backup UPI ID:</span>
+                  <span className="font-mono font-bold text-cyan-300">{bankDetails.backupUpi}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: Referral Commission Engine */}
+      {activeTab === "commissions" && (
+        <div className="glass-panel p-6 space-y-6 border-cyan-400/30">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
+            <div>
+              <h3 className="text-lg font-bold text-white">Per-User Referral Commission Rules</h3>
+              <p className="text-xs text-slate-400 mt-1">Set affiliate commission percentages and approve user payout requests.</p>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-300 font-medium">Commission Rate:</span>
+              <select
+                value={commissionRate}
+                onChange={(e) => setCommissionRate(Number(e.target.value))}
+                className="rounded-xl border border-white/10 bg-slate-950 px-3 py-1.5 text-xs font-bold text-cyan-300 focus:border-cyan-400 focus:outline-none"
+              >
+                <option value={10}>10% Per Sale</option>
+                <option value={15}>15% Per Sale (Standard)</option>
+                <option value={20}>20% Per Sale (VIP)</option>
+                <option value={25}>25% Per Sale (Partner)</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Payouts Table */}
+          <div className="space-y-3">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400">User Payout Requests</h4>
+
+            <div className="space-y-2">
+              {payouts.map((p) => (
+                <div key={p.id} className="rounded-xl border border-white/10 bg-slate-950 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-cyan-300">{p.id}</span>
+                      <span className="font-bold text-white">{p.user}</span>
+                      <span className="text-slate-400">• {p.date}</span>
+                    </div>
+                    <div className="mt-1 text-slate-400 font-mono">UPI / Bank: {p.bankUpi}</div>
+                  </div>
+
+                  <div className="flex items-center gap-4">
+                    <span className="text-sm font-bold text-emerald-300">₹{p.amount}</span>
+                    {p.status === "pending" ? (
+                      <button
+                        type="button"
+                        onClick={() => handleApprovePayout(p.id)}
+                        className="rounded-lg bg-emerald-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-300"
+                      >
+                        Approve Payout
+                      </button>
+                    ) : (
+                      <span className="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300">
+                        Paid ✓
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
