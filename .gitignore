@@ -1,0 +1,8 @@
+# dependencies & build outputs
+victorseo-app/node_modules
+victorseo-app/.next
+victorseo-app/out
+victorseo-app/.env*
+victorseo-app/.env.local
+.DS_Store
+*.log
