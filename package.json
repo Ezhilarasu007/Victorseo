@@ -1,11 +1,30 @@
 {
-  "name": "victorseo-root",
+  "name": "victorseo",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "victorseo-app"
+  ],
   "scripts": {
     "dev": "npm run dev --prefix victorseo-app",
     "build": "npm run build --prefix victorseo-app",
     "start": "npm run start --prefix victorseo-app",
     "lint": "npm run lint --prefix victorseo-app"
+  },
+  "dependencies": {
+    "firebase": "^12.17.1",
+    "next": "16.3.1",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.3.1",
+    "tailwindcss": "^4",
+    "typescript": "^5"
   }
 }
