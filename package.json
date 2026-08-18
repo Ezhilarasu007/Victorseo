@@ -1,15 +1,12 @@
 {
-  "name": "victorseo",
+  "name": "victorseo-app",
   "version": "0.1.0",
   "private": true,
-  "workspaces": [
-    "victorseo-app"
-  ],
   "scripts": {
-    "dev": "npm run dev --prefix victorseo-app",
-    "build": "npm run build --prefix victorseo-app",
-    "start": "npm run start --prefix victorseo-app",
-    "lint": "npm run lint --prefix victorseo-app"
+    "dev": "next dev -p 3333",
+    "build": "next build",
+    "start": "next start -p 3333",
+    "lint": "eslint"
   },
   "dependencies": {
     "firebase": "^12.17.1",

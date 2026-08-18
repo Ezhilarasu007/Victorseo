@@ -1,5 +1,0 @@
-{
-  "framework": "nextjs",
-  "buildCommand": "cd victorseo-app && npm run build",
-  "outputDirectory": "victorseo-app/.next"
-}
